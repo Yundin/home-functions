@@ -502,7 +502,7 @@ function buildSwitch (context: DeviceContext): DeviceFunction[] {
 // #MARK: alarm_control_panel
 
 function buildVacuum (context: DeviceContext): DeviceFunction[] {
-  const { config, entity } = context
+  const { config, domain, entity } = context
   const features = featuresOf(context)
 
   const fanVariants = hasFeature(features, 'vacuum', 'FAN_SPEED')
@@ -510,8 +510,15 @@ function buildVacuum (context: DeviceContext): DeviceFunction[] {
     : undefined
 
   return [
-    stateFunction(context, 'turn_on', 'turn_off',
-      `set ${context.name} state (on or off)`),
+    // HA выпилил turn_on/turn_off из домена vacuum — экспортируем set_<slug>_state
+    // только если оба сервиса реально есть (тот же guard, что у switch/input_boolean).
+    // Без него LLM выбирает шаблонную _state-функцию для «выключи пылесос» и ловит
+    // not_found от HA (инцидент 12.12.2026); явные start/pause/return_home покрывают всё.
+    ...(context.services.has(domain, 'turn_on') &&
+      context.services.has(domain, 'turn_off')
+      ? [stateFunction(context, 'turn_on', 'turn_off',
+        `set ${context.name} state (on or off)`)]
+      : []),
 
     ...(hasFeature(features, 'vacuum', 'START')
       ? [actionFunction(context, 'start', 'start', `start ${context.name} cleaning`)]
