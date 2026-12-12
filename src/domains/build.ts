@@ -616,7 +616,12 @@ const BUILDERS: Record<string, (context: DeviceContext) => DeviceFunction[]> = {
 export function buildDeviceFunctions (context: DeviceContext): DeviceFunction[] {
   const builder = BUILDERS[context.domain]
   const functions = builder ? builder(context) : buildGeneric(context)
-  const withHistory = functions.some(f => f.name.endsWith('_state'))
+  // `<slug>_history` считает on/off-переходы, поэтому раньше ключился на `_state`;
+  // vacuum state выражается через start/pause (HA выпилил turn_on/turn_off —
+  // см. guard в buildVacuum), но история ему нужна так же.
+  const hasBinaryState = functions.some(f => f.name.endsWith('_state')) ||
+    context.domain === 'vacuum'
+  const withHistory = hasBinaryState
     ? [...functions, buildHistoryFunction(context)]
     : functions
   const seen = new Set<string>()
