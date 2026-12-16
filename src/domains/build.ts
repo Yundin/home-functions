@@ -502,7 +502,7 @@ function buildSwitch (context: DeviceContext): DeviceFunction[] {
 // #MARK: alarm_control_panel
 
 function buildVacuum (context: DeviceContext): DeviceFunction[] {
-  const { config, entity } = context
+  const { config, domain, entity } = context
   const features = featuresOf(context)
 
   const fanVariants = hasFeature(features, 'vacuum', 'FAN_SPEED')
@@ -510,8 +510,11 @@ function buildVacuum (context: DeviceContext): DeviceFunction[] {
     : undefined
 
   return [
-    stateFunction(context, 'turn_on', 'turn_off',
-      `set ${context.name} state (on or off)`),
+    ...(context.services.has(domain, 'turn_on') &&
+      context.services.has(domain, 'turn_off')
+      ? [stateFunction(context, 'turn_on', 'turn_off',
+        `set ${context.name} state (on or off)`)]
+      : []),
 
     ...(hasFeature(features, 'vacuum', 'START')
       ? [actionFunction(context, 'start', 'start', `start ${context.name} cleaning`)]
@@ -609,7 +612,9 @@ const BUILDERS: Record<string, (context: DeviceContext) => DeviceFunction[]> = {
 export function buildDeviceFunctions (context: DeviceContext): DeviceFunction[] {
   const builder = BUILDERS[context.domain]
   const functions = builder ? builder(context) : buildGeneric(context)
-  const withHistory = functions.some(f => f.name.endsWith('_state'))
+  const hasBinaryState = functions.some(f => f.name.endsWith('_state')) ||
+    context.domain === 'vacuum'
+  const withHistory = hasBinaryState
     ? [...functions, buildHistoryFunction(context)]
     : functions
   const seen = new Set<string>()
@@ -643,7 +648,7 @@ function buildHistoryFunction (context: DeviceContext): DeviceFunction {
       let activeMs = 0
       let lastOn: number | undefined
       for (const entry of history) {
-        const isOn = ['home', 'on', 'open', 'opening', 'playing'].includes(entry.state)
+        const isOn = ['home', 'on', 'open', 'opening', 'playing', 'cleaning'].includes(entry.state)
         const time = entry.lastChanged ? Date.parse(entry.lastChanged) : NaN
         if (isOn) {
           activations += 1
